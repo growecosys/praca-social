@@ -23,7 +23,7 @@ export default function ConnectionsDirectory({
 }) {
   if (view === "people")
     return (
-      <section id="pessoas" className="rounded-xl border border-[#c8c0b1] bg-[#fbf8f1] p-5 sm:p-6">
+      <section id="pessoas" className="praca-panel p-5 sm:p-6">
         <h2 className="font-serif text-3xl">
           Seus contatos <span className="text-xl text-[#667064]">· {data.people.length}</span>
         </h2>
@@ -50,7 +50,7 @@ export default function ConnectionsDirectory({
                 >
                   ⋯
                 </summary>
-                <div className="absolute right-0 top-full z-20 min-w-52 rounded-lg border border-[#c8c0b1] bg-[#f5f1e8] p-2 shadow-lg">
+                <div className="praca-popover absolute right-0 top-full z-20 w-56">
                   <a href={`/u/${p.username}`} className="flex min-h-11 items-center px-3 text-sm">
                     Visitar perfil
                   </a>
@@ -111,7 +111,7 @@ export default function ConnectionsDirectory({
               {membership.get(c.id) === "active" && (
                 <a
                   href={`/circulos/${c.id}?tab=chat#conversa`}
-                  className="inline-flex min-h-11 items-center rounded-lg bg-[#244e35] px-4 text-sm font-semibold text-white"
+                  className="praca-action"
                 >
                   Ver conversa
                 </a>
@@ -132,7 +132,7 @@ export default function ConnectionsDirectory({
     );
   }
   return (
-    <section id="circulos" className="rounded-xl border border-[#c8c0b1] bg-[#fbf8f1] p-5 sm:p-6">
+    <section id="circulos" className="praca-panel p-5 sm:p-6">
       <NatureSpot kind="card" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-serif text-3xl">
@@ -140,7 +140,7 @@ export default function ConnectionsDirectory({
         </h2>
         <Link
           href="/circulos/novo"
-          className="inline-flex min-h-11 items-center rounded-lg bg-[#f0c64b] px-4 text-sm font-semibold"
+          data-tone="sun" className="praca-action"
         >
           + Criar círculo
         </Link>
