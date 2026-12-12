@@ -1,0 +1,50 @@
+name: Praça isolated lab
+on:
+  push:
+    branches: ['review/praca-consolidacao-01']
+    paths: ['ops/lab/**', '.github/workflows/praca-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_DB: praca_lab
+          POSTGRES_USER: lab
+          POSTGRES_PASSWORD: ci_ephemeral
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U lab -d praca_lab" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bash ops/lab/build.sh
+      - name: Check migrations, login, privacy and chat
+        env:
+          DATABASE_URL: postgresql://lab:ci_ephemeral@127.0.0.1:5432/praca_lab
+        run: |
+          set -eu
+          mkdir /tmp/praca-lab
+          tar -xzf praca-lab.tgz -C /tmp/praca-lab
+          cd /tmp/praca-lab
+          node scripts/migrate.mjs
+          node scripts/migrate.mjs
+          export LIA_LAB=$(openssl rand -hex 16) RUI_LAB=$(openssl rand -hex 16)
+          node ops/lab/seed.mjs
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000 &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3000/mural -o /dev/null
+          node "$GITHUB_WORKSPACE/ops/lab/check.mjs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: praca-lab
+          path: praca-lab.tgz
+          retention-days: 3
