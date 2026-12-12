@@ -84,6 +84,11 @@ export default function ConnectionsDirectory({
   const explore = data.circles.filter(
     (c) => !data.ownCircles.some((o) => o.id === c.id) && c.status !== "archived",
   );
+  const membership = new Map(data.mine.map((member) => [member.circleId, member.status]));
+  const counts = new Map<number, number>();
+  for (const member of data.members) {
+    counts.set(member.circleId, (counts.get(member.circleId) ?? 0) + 1);
+  }
   function cards(list: Data["circles"]) {
     return (
       <div className={`mt-4 grid gap-3 ${compact ? "" : "sm:grid-cols-2"}`}>
@@ -96,21 +101,31 @@ export default function ConnectionsDirectory({
                   {c.name}
                 </a>
                 <p className="mt-1 text-xs text-[#667064]">
-                  {labels[c.status]} · {data.members.filter((m) => m.circleId === c.id).length}{" "}
+                  {labels[c.status]} · {counts.get(c.id) ?? 0}{" "}
                   participantes
                 </p>
               </div>
             </div>
             <p className="mt-3 line-clamp-2 text-sm text-[#667064]">{c.mission}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4">
+              {membership.get(c.id) === "active" && (
+                <a
+                  href={`/circulos/${c.id}?tab=chat#conversa`}
+                  className="inline-flex min-h-11 items-center rounded-lg bg-[#244e35] px-4 text-sm font-semibold text-white"
+                >
+                  Ver conversa
+                </a>
+              )}
             <a
               href={`/circulos/${c.id}`}
-              className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline"
+              className="inline-flex min-h-11 items-center text-sm font-semibold underline"
             >
-              {data.mine.find((m) => m.circleId === c.id)?.status === "invited"
+              {membership.get(c.id) === "invited"
                 ? "Responder convite"
                 : "Abrir círculo"}{" "}
               →
             </a>
+            </div>
           </article>
         ))}
       </div>
@@ -133,8 +148,7 @@ export default function ConnectionsDirectory({
       {cards(compact ? own.slice(0, 3) : own)}
       {!own.length && (
         <p className="mt-5 text-sm text-[#667064]">
-          Reúna seus contatos em uma missão: ajudar alguém, resolver um problema ou fazer algo
-          acontecer.
+          {explore.length ? "Você ainda não participa de um círculo. Explore os grupos abaixo ou crie o seu." : "Você ainda não participa de um círculo. Crie um grupo ou procure pessoas no Mural."}
         </p>
       )}
       {!compact && data.deletedCircles.length > 0 && (
@@ -157,8 +171,8 @@ export default function ConnectionsDirectory({
           Explorar círculos →
         </a>
       ) : (
-        <details className="mt-6 border-t pt-3">
-          <summary className="py-3 font-semibold">
+        <details open={!own.length} className="mt-6 border-t pt-3">
+          <summary className="cursor-pointer py-3 font-semibold">
             Conheça outros círculos · {explore.length}
           </summary>
           {cards(explore)}
