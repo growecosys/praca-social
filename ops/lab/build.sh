@@ -21,4 +21,4 @@ import { stripTypeScriptTypes } from 'node:module';
 fs.writeFileSync('next.config.mjs',stripTypeScriptTypes(fs.readFileSync('next.config.ts','utf8')));
 JS
 rm -rf .next/cache
-tar -czf "$dest" .next node_modules public next.config.mjs package.json scripts/migrate.mjs drizzle ops/lab/seed.mjs
+tar -czf "$dest" .next node_modules public next.config.mjs package.json scripts/migrate.mjs drizzle ops/lab/seed.mjs ops/lab/check.mjs
