@@ -1126,3 +1126,52 @@ main > .nature-separated-background {
     animation: settle 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 }
+
+/* Shared controls for the path from sign-in to a circle conversation. */
+@layer components {
+  .praca-panel {
+    background: #fbf8f1;
+    color: var(--foreground);
+    border: 1px solid #c8c0b1;
+    border-radius: 1rem;
+  }
+  .praca-action {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: .625rem 1rem;
+    gap: .5rem;
+    border-radius: .625rem;
+    font-size: .875rem;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--primary-foreground);
+    background: var(--primary);
+    text-align: center;
+  }
+  .praca-action[data-tone="sun"] { color: #14261b; background: var(--sun); }
+  .praca-action[data-tone="outline"] { color: var(--primary); background: transparent; border: 1px solid #a5ad9e; }
+  .praca-action:enabled:hover, a.praca-action:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .praca-action:disabled { opacity: .55; cursor: not-allowed; }
+  .praca-field {
+    width: 100%;
+    min-height: 3rem;
+    border: 1px solid #929e8e;
+    border-radius: .625rem;
+    background: #fffdf7;
+    color: var(--foreground);
+    font-size: 1rem;
+    padding: .875rem 1rem;
+  }
+  .praca-field:focus-visible, .praca-action:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+  .praca-popover {
+    padding: .5rem;
+    border-radius: .75rem;
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 22px #14261b1a;
+    background: #fffdf7;
+    max-width: calc(100vw - 3rem);
+  }
+  .praca-popover a:is(:hover,:focus-visible) { background: #e7eee5; border-radius: .5rem; }
+}
