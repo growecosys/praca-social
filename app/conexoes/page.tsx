@@ -116,7 +116,8 @@ export default async function ConnectionsPage({
       </main>
     );
   const db = getDb(),
-    data = await connectionNetwork(user.id);
+    directory = query.view === "people" || query.view === "circles",
+    data = await connectionNetwork(user.id, query.view === "people" ? "people" : query.view === "circles" ? "circles" : "all");
   const archived = ["archived", "history"].includes(query.view || "");
   const overview = !query.view || query.view === "overview";
   const page = Math.max(0, Math.min(10000, Math.floor(Number(query.page) || 0)));
@@ -149,7 +150,7 @@ export default async function ConnectionsPage({
     targetTitle: posts.title,
   };
   const [received, sent, totals] = await Promise.all([
-    db
+    directory || query.view === "sent" ? [] : db
       .select(fields)
       .from(pokes)
       .innerJoin(users, eq(pokes.senderId, users.id))
@@ -158,7 +159,7 @@ export default async function ConnectionsPage({
       .orderBy(desc(pokes.createdAt), desc(pokes.id))
       .limit(30)
       .offset(page * 30),
-    db
+    directory || (!archived && query.view !== "sent") ? [] : db
       .select(fields)
       .from(pokes)
       .innerJoin(users, eq(pokes.recipientId, users.id))
@@ -205,19 +206,24 @@ export default async function ConnectionsPage({
               Conexões
             </h1>
             <p className="mt-4 max-w-2xl text-lg leading-7 text-[#667064]">
-              Pessoas próximas, missões em comum e o que espera uma resposta.
+              {query.view === "circles"
+                ? "Escolha um grupo para abrir a conversa, acompanhar a missão ou responder a um convite."
+                : query.view === "people" ? "Abra um perfil ou convide alguém para criar um círculo."
+                : "Pessoas próximas, missões em comum e o que espera uma resposta."}
             </p>
           </div>
-          <Link
+          {query.view !== "circles" && !overview && <Link
             href="/circulos/novo"
             className="inline-flex min-h-11 items-center rounded-lg bg-[#f0c64b] px-5 text-sm font-semibold"
           >
             + Criar círculo
-          </Link>
+          </Link>}
         </div>
         <nav aria-label="Seções de Conexões" className="my-7 flex flex-wrap gap-2">
           {[
             ["overview", "Visão geral"],
+            ["circles", "Círculos"],
+            ["people", "Pessoas"],
             ["pending", `Para você · ${count.pending || 0}`],
             ["sent", `Enviadas · ${count.sent || 0}`],
             ["archived", `Arquivadas · ${count.archived || 0}`],
