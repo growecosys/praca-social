@@ -87,9 +87,11 @@ export default async function ConnectionsPage({
         >
           <PageBack />
           <NatureSpot kind="title" />
-          <h1 className="font-serif text-6xl">Conexões</h1>
+          <h1 className="font-serif text-6xl">{query.view === "circles" ? "Círculos" : "Conexões"}</h1>
           <p className="mt-5 max-w-xl text-lg leading-8 text-[#667064]">
-            Seus contatos, círculos e próximos passos, juntos no mesmo lugar.
+            {query.view === "circles"
+              ? "Entre para encontrar grupos, responder a convites e voltar às conversas de que participa."
+              : "Encontre pessoas, responda a convites e acompanhe seus círculos."}
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-3">
             {[
@@ -104,11 +106,12 @@ export default async function ConnectionsPage({
             ))}
           </div>
           <a
-            href="/entrar"
+            href={query.view === "circles" ? "/entrar?modo=login&voltar=circulos" : "/entrar?modo=login&voltar=conexoes"}
             className="mt-8 inline-flex min-h-11 items-center rounded-lg bg-[#244e35] px-5 font-semibold text-white"
           >
-            Entrar para ver minhas conexões →
+            {query.view === "circles" ? "Entrar para ver círculos →" : "Entrar para ver minhas conexões →"}
           </a>
+          <a href="/entrar" className="ml-3 inline-flex min-h-11 items-center px-2 text-sm font-semibold underline underline-offset-4">Criar uma conta</a>
         </section>
       </main>
     );
