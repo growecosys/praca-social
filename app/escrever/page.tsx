@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function WritePage() {
   const user = await getPracaUser();
-  if (!user) redirect("/entrar");
+  if (!user) redirect("/entrar?modo=login&voltar=escrever");
   if (!user.profileComplete) redirect("/perfil/concluir");
   return (
     <Editor
