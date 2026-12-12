@@ -11,9 +11,37 @@ cd "$work"
 if find . -name '.env*' ! -name '.env.example' | grep .; then exit 1; fi
 export NEXT_TELEMETRY_DISABLED=1
 unset DATABASE_URL DATABASE_URL_UNPOOLED BLOB_READ_WRITE_TOKEN RESEND_API_KEY
-npm ci --no-audit --no-fund
+# Keep these settings local to this script. Preserve registry, proxy and TLS configuration.
+npm_lab() {
+  local log="$work/npm-lab.log" rc
+  if npm "$@" --prefer-offline --maxsockets=5 --fetch-retries=3 \
+    --fetch-retry-mintimeout=5000 --fetch-retry-maxtimeout=30000 \
+    --no-audit --no-fund 2>&1 | tee "$log"; then
+    return 0
+  else
+    rc=$?
+  fi
+  if ! grep -Eq 'ETIMEDOUT|ECONNRESET|EAI_AGAIN|ERR_SOCKET_TIMEOUT' "$log"; then
+    return "$rc"
+  fi
+  echo "Falha de rede em npm $1. Nova tentativa em 10 s com duas conexões por servidor e cache local." >&2
+  sleep 10
+  if npm "$@" --prefer-offline --maxsockets=2 --fetch-retries=2 \
+    --fetch-retry-mintimeout=5000 --fetch-retry-maxtimeout=30000 \
+    --no-audit --no-fund; then
+    return 0
+  else
+    rc=$?
+    echo "npm $1 falhou novamente. Confira a rede com npm ping. Preserve o cache do npm." >&2
+    return "$rc"
+  fi
+}
+echo "Instalando dependências do laboratório…"
+npm_lab ci
+echo "Compilando a Praça…"
 npm run build
-npm prune --omit=dev --ignore-scripts --no-fund --no-audit
+echo "Preparando dependências de execução…"
+npm_lab prune --omit=dev --ignore-scripts
 # Use plain JS config after pruning TypeScript. Keep the headers from next.config.ts.
 node --input-type=module <<'JS'
 import fs from 'node:fs';
