@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle, Send, LoaderCircle, RefreshCw, ArrowDown } from "lucide-react";
+import { chatScheduler } from "../lib/chat-scheduler";
 import { LinkifiedText } from "../lib/content";
 import { clearAutosave, useAutosave } from "../lib/use-autosave";
 type Message = {
@@ -103,18 +104,10 @@ export default function CircleChat({
   }
   useEffect(() => {
     alive.current = true;
-    let stopped = false,
-      running = false,
-      timer: number | undefined,
-      controller: AbortController | undefined;
-    async function poll() {
-      if (stopped || revoked.current) return;
-      if (running) return;
-      if (document.visibilityState === "hidden") {
-        timer = window.setTimeout(poll, 6000);
-        return;
-      }
-      running = true;
+    let stopped = false;
+    let controller: AbortController | undefined;
+    const scheduler = chatScheduler(async () => {
+      if (stopped || revoked.current) return 0;
       controller = new AbortController();
       let delay = 6000;
       try {
@@ -126,11 +119,11 @@ export default function CircleChat({
         if ([401, 403, 404].includes(r.status)) {
           stopped = true;
           revoke();
-          return;
+          return 0;
         }
         if (!r.ok) throw Error();
         const data = await r.json();
-        if (stopped || revoked.current) return;
+        if (stopped || revoked.current) return 0;
         follow.current = atBottom() || after === 0;
         const incoming: Message[] = data.messages || [];
         if (incoming.length) {
@@ -151,24 +144,20 @@ export default function CircleChat({
           setLoading(false);
           delay = 12000;
         }
-      } finally {
-        running = false;
-        if (!stopped) timer = window.setTimeout(poll, delay);
       }
-    }
-    wake.current = () => {
-      if (timer) window.clearTimeout(timer);
-      void poll();
-    };
+      return stopped || revoked.current ? 0 : delay;
+    });
+    wake.current = scheduler.wake;
     const onVisibility = () => {
-      if (document.visibilityState === "visible") wake.current();
+      const active = visible.current && document.visibilityState === "visible";
+      scheduler.setActive(active);
+      if (active) void acknowledge();
     };
     document.addEventListener("visibilitychange", onVisibility);
-    void poll();
     const observer = new IntersectionObserver(
       (entries) => {
         visible.current = Boolean(entries[0]?.isIntersecting);
-        if (visible.current) void acknowledge();
+        onVisibility();
       },
       { threshold: 0.15 },
     );
@@ -177,7 +166,7 @@ export default function CircleChat({
       stopped = true;
       alive.current = false;
       controller?.abort();
-      if (timer) clearTimeout(timer);
+      scheduler.dispose();
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -288,7 +277,7 @@ export default function CircleChat({
             Conversa do círculo
           </h2>
           <p className="mt-2 text-sm text-[#555e53]">
-            Mensagens visíveis somente aos membros ativos. Atualização automática.
+            Mensagens visíveis somente aos membros ativos. A conversa se atualiza enquanto estiver na tela.
           </p>
         </div>
         <button
@@ -328,10 +317,14 @@ export default function CircleChat({
               <LoaderCircle size={17} className="animate-spin" />
               Carregando a conversa…
             </p>
-          ) : !messages.length ? (
+          ) : error && !messages.length ? null : !messages.length ? (
             <p className="py-8 text-sm leading-6 text-[#555e53]">
-              A conversa ainda não começou. Use este espaço para combinar próximos passos e trocar
-              ideias com o círculo.
+              {readOnly ? "Ainda não há mensagens neste histórico." : (
+                <button type="button" className="min-h-11 font-semibold underline underline-offset-4"
+                  onClick={() => input.current?.focus()}>
+                  Escrever a primeira mensagem
+                </button>
+              )}
             </p>
           ) : (
             <ol className="space-y-4" aria-label="Mensagens do círculo">
@@ -403,8 +396,8 @@ export default function CircleChat({
       )}
       {lostAccess ? (
         <p className="border-t p-4 text-sm">
-          <a href="/conexoes" className="underline">
-            Voltar às Conexões
+          <a href="/conexoes?view=circles" className="underline">
+            Voltar aos círculos
           </a>
         </p>
       ) : readOnly ? (
