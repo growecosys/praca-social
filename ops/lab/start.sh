@@ -42,7 +42,7 @@ else
   fi
 fi
 tar -tzf "$work/praca-lab.tgz" > "$work/files"
-for file in .next/BUILD_ID ops/lab/seed.mjs node_modules/next/dist/bin/next; do grep -Fxq "$file" "$work/files"; done
+for file in .next/BUILD_ID ops/lab/seed.mjs ops/lab/check.mjs node_modules/next/dist/bin/next; do grep -Fxq "$file" "$work/files"; done
 pg=$(openssl rand -hex 24)
 lia=$(openssl rand -hex 16)
 rui=$(openssl rand -hex 16)
@@ -62,6 +62,12 @@ for i in $(seq 1 30); do
   sleep 2
 done
 $ready || { echo 'Mural indisponível. Consulte os logs do pod ensaio.'; exit 1; }
+if ! k exec ensaio -c web -- node ops/lab/check.mjs; then
+  echo 'Falha nos testes de conta ou conversa. Não use esta sessão para demonstração.' >&2
+  exit 1
+fi
 printf '\nSomente contas fictícias. Não compartilhe a saída.\nlia_lab  %s\nrui_lab  %s\nhttp://127.0.0.1:3000/entrar?modo=login\n' "$lia" "$rui"
 unset lia rui
+rm -rf "$work"
+trap - EXIT
 exec bash ops/lab/start.sh tunnel
