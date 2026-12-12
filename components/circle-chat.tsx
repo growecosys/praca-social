@@ -270,7 +270,7 @@ export default function CircleChat({
       data-no-translate
       translate="no"
       lang={english ? "en" : "pt-BR"}
-      className="overflow-hidden rounded-sm border border-[#bdb5a7] bg-[#fbf8f1]"
+      className="praca-panel overflow-hidden scroll-mt-4"
       aria-labelledby={`circle-chat-title-${circleId}`}
     >
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#d8d0c1] p-4 sm:p-5">
@@ -313,7 +313,7 @@ export default function CircleChat({
               type="button"
               onClick={older}
               disabled={olderBusy}
-              className="mx-auto block min-h-11 border border-[#bdb5a7] px-4 text-sm"
+              data-tone="outline" className="praca-action mx-auto w-fit flex"
             >
               {olderBusy ? t("Carregando…", "Loading…") : t("Ver mensagens anteriores", "Show earlier messages")}
             </button>
@@ -341,7 +341,7 @@ export default function CircleChat({
                   className={`flex gap-3 ${m.mine ? "justify-end" : ""}`}
                 >
                   <div
-                    className={`max-w-[92%] min-w-0 border px-4 py-3 sm:max-w-[85%] ${m.mine ? "border-[#c3d1c5] bg-[#e7eee5]" : "border-[#d8d0c1] bg-[#f5f1e8]"}`}
+                    className={`max-w-[92%] min-w-0 rounded-xl border px-4 py-3 sm:max-w-[85%] ${m.mine ? "border-[#c3d1c5] bg-[#e7eee5]" : "border-[#d8d0c1] bg-[#f5f1e8]"}`}
                   >
                     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#555e53]">
                       {m.author.username ? (
@@ -449,7 +449,7 @@ export default function CircleChat({
             maxLength={2000}
             disabled={sending}
             placeholder={t("Converse com as pessoas deste círculo…", "Talk to your circle…")}
-            className="mt-2 w-full resize-y border border-[#a5ad9e] bg-[#fbf8f1] p-3 text-base leading-6"
+            className="praca-field mt-2 resize-y leading-6"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-[#555e53]">
@@ -459,7 +459,7 @@ export default function CircleChat({
             <button
               type="submit"
               disabled={sending || loading || !draft.trim()}
-              className="flex min-h-11 items-center gap-2 bg-[#244e35] px-5 font-semibold text-white disabled:opacity-50"
+              className="praca-action w-full sm:w-auto"
             >
               {sending ? <LoaderCircle size={17} className="animate-spin" /> : <Send size={17} />}
               {sending ? t("Enviando…", "Sending…") : t("Enviar mensagem", "Send message")}
