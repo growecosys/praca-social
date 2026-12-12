@@ -59,7 +59,7 @@ export default function Entry({
 
   const fieldLabel = "mb-1.5 block text-xs font-semibold text-[#555e53]";
   const field =
-    "w-full border border-[#bdb5a7] bg-[#fbf8f1] px-4 py-4 outline-none focus:border-[#244e35]";
+    "praca-field";
   return (
     <main className="min-h-screen bg-[#f5f1e8] text-[#1f241d]">
       <SiteNavigation />
@@ -87,7 +87,7 @@ export default function Entry({
           </p>
           {mode === "register" && <OnboardingProgress />}
         </div>
-        <div className="relative z-10 border-y border-[#bdb5a7] bg-[#f5f1e8]/95 py-8">
+        <div className="praca-panel relative z-10 p-5 sm:p-7">
           <div className="grid grid-cols-2 border border-[#bdb5a7] p-1">
             <button
               type="button"
@@ -195,7 +195,7 @@ export default function Entry({
             )}
             <button
               disabled={busy}
-              className="flex w-full items-center justify-center gap-2 bg-[#244e35] px-5 py-4 font-semibold text-white disabled:opacity-50"
+              className="praca-action w-full"
             >
               {busy ? (
                 <LoaderCircle className="animate-spin" size={18} />
@@ -206,7 +206,7 @@ export default function Entry({
             </button>
             <a
               href="/recuperar"
-              className="flex min-h-11 items-center justify-center border border-[#bdb5a7] px-4 py-3 text-sm font-semibold"
+              className="praca-action" data-tone="outline"
             >
               Recuperar minha conta
             </a>
