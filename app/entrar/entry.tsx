@@ -10,8 +10,10 @@ import { clearAutosave, useAutosave } from "../../lib/use-autosave";
 
 export default function Entry({
   initialMode = "register",
+  destination,
 }: {
   initialMode?: "register" | "login";
+  destination?: { href: string; action: string };
 }) {
   const [mode, setMode] = useState<"register" | "login">(initialMode);
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,9 @@ export default function Entry({
       } catch {}
       if (response.ok && data.next) {
         clearAutosave("praca_entry_draft");
-        window.location.href = data.next;
+        window.location.href = mode === "login" && data.next === "/mural" && destination
+          ? destination.href
+          : data.next;
       } else setError(data.error || "O servidor não concluiu a solicitação. Tente novamente.");
     } catch {
       setError("Não foi possível conectar à Praça.");
@@ -65,16 +69,21 @@ export default function Entry({
         className="mx-auto grid max-w-[1180px] items-start gap-8 px-4 py-8 sm:px-8 lg:grid-cols-[1.2fr_.8fr]"
       >
         <div>
+          <a href="/mural" className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
+            ← Voltar ao Mural
+          </a>
           <p className="text-xs font-semibold uppercase tracking-[.22em] text-[#667064]">
-            comece por aqui
+            {mode === "login" ? "acesso à sua conta" : "comece por aqui"}
           </p>
           <h1 className="mt-5 max-w-3xl font-serif text-[clamp(2.8rem,8vw,7rem)] leading-[.88] tracking-[-.035em]">
-            Crie sua
-            <br />
-            identidade.
+            {mode === "login" ? "Entre na Praça" : "Crie sua identidade"}
           </h1>
           <p className="mt-8 max-w-xl text-lg leading-8 text-[#667064]">
-            Crie sua conta, confirme seu e-mail e descubra seu papel na Praça.
+            {mode === "login"
+              ? destination
+                ? `Entre com sua senha para ${destination.action}.`
+                : "Use sua conta para retomar as conversas e publicações."
+              : "Crie sua conta, confirme seu e-mail e descubra seu papel na Praça."}
           </p>
           {mode === "register" && <OnboardingProgress />}
         </div>
@@ -210,7 +219,7 @@ export default function Entry({
           </details>
         </div>
       </section>
-      <footer className="nature-entry-footer relative mx-5 mt-28 border-t border-[#bdb5a7] py-6 lg:mx-8">
+      <footer className="nature-entry-footer relative mx-5 mt-8 border-t border-[#bdb5a7] py-6 lg:mx-8">
         <NatureSpot kind="button" className="nature-entry-animal" />
         <a
           href="/mural"
