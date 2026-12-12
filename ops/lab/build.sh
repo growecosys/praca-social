@@ -40,13 +40,21 @@ echo "Instalando dependências do laboratório…"
 npm_lab ci
 echo "Compilando a Praça…"
 npm run build
-echo "Preparando dependências de execução…"
-npm_lab prune --omit=dev --ignore-scripts
-# Use plain JS config after pruning TypeScript. Keep the headers from next.config.ts.
+echo "Preparando dependências de execução em diretório limpo…"
+# Install from the same lockfile without pruning the build tree or dropping native optional packages.
+runtime=$(mktemp -d "$work/runtime.XXXXXXXX")
+cp package.json package-lock.json "$runtime/"
+(
+  cd "$runtime"
+  npm_lab ci --omit=dev --ignore-scripts
+  test -f node_modules/next/dist/bin/next
+  test -f node_modules/pg/package.json
+)
+# Use plain JS config without TypeScript. Keep the headers from next.config.ts.
 node --input-type=module <<'JS'
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 fs.writeFileSync('next.config.mjs',stripTypeScriptTypes(fs.readFileSync('next.config.ts','utf8')));
 JS
 rm -rf .next/cache
-tar -czf "$dest" .next node_modules public next.config.mjs package.json scripts/migrate.mjs drizzle ops/lab/seed.mjs ops/lab/check.mjs
+tar -czf "$dest" .next public next.config.mjs package.json scripts/migrate.mjs drizzle ops/lab/seed.mjs ops/lab/check.mjs -C "$runtime" node_modules
