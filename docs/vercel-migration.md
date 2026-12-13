@@ -1,12 +1,12 @@
 # Moving Praça from Cloudflare (D1 + R2) to Vercel (Neon + Blob)
 
-The code port is done: the app builds with `next build`, queries run on Postgres and uploads go to a private Blob store. **No production data has been moved.** This runbook covers that part. Never commit exports; they contain credential hashes, recovery data and personal information.
+The code port is done: the app builds with `next build`, queries run on Postgres and uploads go to a private Blob store. **Cutover is blocked.** Historical imports may exist. Verify the authoritative source and the timestamp of the last snapshot before planning any transfer. See [the parity inventory](auditoria-paridade.md). Never commit exports; they contain credential hashes, recovery data and personal information.
 
 ## What exists
 
 | Piece                                      | Tool                                         | Verified by                      |
 | ------------------------------------------ | -------------------------------------------- | -------------------------------- |
-| Postgres schema (50 tables, identical to the SQLite history) | `npm run db:migrate`                | `tests/postgres-dialect.test.mjs` |
+| Postgres schema (50 tables at initial port, now divergent) | `npm run db:migrate`                | `tests/postgres-dialect.test.mjs` |
 | D1 export → Postgres, with reconciliation  | `scripts/import-sqlite.mjs`                  | `tests/import-sqlite.test.mjs`   |
 | Legacy reciprocal-poke recovery            | `scripts/recover-legacy-connections.mjs`     | `tests/legacy-recovery.test.mjs` |
 | R2 → Blob transfer with manifest and verify | `scripts/transfer-r2-to-blob.mjs`           | `tests/transfer-r2.test.mjs`     |
@@ -19,6 +19,20 @@ The old SQLite migrations are kept in `tests/fixtures/sqlite-migrations/` for re
 1. Create an isolated Neon branch and a separate Blob store for rehearsal. Preview deployments must never share the production database or store.
 2. Inventory the live D1 schema. The importer reports any table in the export that has no destination (drift) and any column it drops; resolve those before cutover.
 3. Get a complete export. With Cloudflare access: `npx wrangler d1 export <actual-database-name> --remote --output=praca-d1.sql`, then `sqlite3 praca.sqlite < praca-d1.sql` and `sqlite3 praca.sqlite 'PRAGMA integrity_check; PRAGMA foreign_key_check;'`. Without it, a protected, paginated export Worker is needed; the read-only table viewer is not enough.
+
+## Inventory and reconciliation
+
+Use an authorized snapshot and a dedicated rehearsal target. Check both DATABASE_URL_UNPOOLED and DATABASE_URL, since the first takes precedence. Keep exports and reports out of Git. The local synthetic lab needs no real export.
+
+```bash
+node scripts/import-sqlite.mjs praca.sqlite --inventory
+```
+
+The PostgreSQL transaction is read-only. The report lists names, row counts and unmatched columns. Exit code 2 means a table is missing on either side or a source column lacks a destination. Exit code 1 means an operational error. Exit code 0 does not establish record equality. Target-only columns still require default and nullability review.
+
+For each divergence record the owner, purpose, conversion, retention decision, test fixture and reviewer. Reconcile stable IDs, foreign keys, memberships, wallet links and media checksums. Rehearse key recovery and restrict access to private messages. Handle transient challenges and sessions explicitly. Compare the last write in each environment before declaring the source authoritative. Do not assume that a newer timestamp resolves conflicting edits.
+
+The CLI blocks --apply on unresolved schema drift before clearing any table. A normal dry run can still exercise writes inside a transaction on a disposable target. It skips sequence updates. The existing importer supports a full snapshot into an empty target. It does not synchronize live writes or merge diverged records.
 
 ## Rehearsal (repeat until clean)
 
@@ -37,7 +51,7 @@ The transfer keeps each logical key as the Blob pathname, so existing `/media/<k
 
 Then exercise, against the rehearsal environment: login with an existing account (PBKDF2 hashes are preserved), recovery and e-mail links, profile editing, avatar history, posts with images, comments, circles (chat, agreements, funds), games, governance, notifications and a few old share links.
 
-## Cutover
+## Cutover (requires separate owner approval and a successful restore rehearsal)
 
 1. Stop production writes, including scheduled jobs and AI processing; drain in-flight work.
 2. Take the final D1 and R2 snapshots.
