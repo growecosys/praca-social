@@ -1,4 +1,5 @@
 "use client";
+import { useEnglish } from "../../../lib/use-english";
 import { useEffect, useRef, useState } from "react";
 import {
   STORY_SKILLS,
@@ -20,6 +21,7 @@ function date(n: number) {
   }).format(n);
 }
 export default function StoriesClient({ userId }: { userId: string | null }) {
+  const english = useEnglish();
   const [data, setData] = useState<any>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -573,14 +575,14 @@ export default function StoriesClient({ userId }: { userId: string | null }) {
                               : `${p.yes.length} a favor · ${p.no.length} contra`}
                         </p>
                         {p.status === "open" && playing && !ready && !me.absent && (
-                          <div className="stories-buttons">
+                          <div className="stories-buttons" data-no-translate translate="no" lang={english ? "en" : "pt-BR"}>
                             <button
                               disabled={busy}
                               aria-pressed={p.yes.includes(userId)}
                               className="stories-secondary"
                               onClick={() => send({ op: "vote", id: p.id, yes: true })}
                             >
-                              Apoiar
+                              {english ? "Vote in favor" : "Votar a favor"}
                             </button>
                             <button
                               disabled={busy}
@@ -588,7 +590,7 @@ export default function StoriesClient({ userId }: { userId: string | null }) {
                               className="stories-secondary"
                               onClick={() => send({ op: "vote", id: p.id, yes: false })}
                             >
-                              Não apoiar
+                              {english ? "Vote against" : "Votar contra"}
                             </button>
                           </div>
                         )}

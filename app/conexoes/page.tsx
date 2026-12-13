@@ -87,9 +87,11 @@ export default async function ConnectionsPage({
         >
           <PageBack />
           <NatureSpot kind="title" />
-          <h1 className="font-serif text-6xl">Conexões</h1>
+          <h1 className="font-serif text-6xl">{query.view === "circles" ? "Círculos" : "Conexões"}</h1>
           <p className="mt-5 max-w-xl text-lg leading-8 text-[#667064]">
-            Seus contatos, círculos e próximos passos, juntos no mesmo lugar.
+            {query.view === "circles"
+              ? "Entre para encontrar grupos, responder a convites e voltar às conversas de que participa."
+              : "Encontre pessoas, responda a convites e acompanhe seus círculos."}
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-3">
             {[
@@ -104,16 +106,18 @@ export default async function ConnectionsPage({
             ))}
           </div>
           <a
-            href="/entrar"
+            href={query.view === "circles" ? "/entrar?modo=login&voltar=circulos" : "/entrar?modo=login&voltar=conexoes"}
             className="mt-8 inline-flex min-h-11 items-center rounded-lg bg-[#244e35] px-5 font-semibold text-white"
           >
-            Entrar para ver minhas conexões →
+            {query.view === "circles" ? "Entrar para ver círculos →" : "Entrar para ver minhas conexões →"}
           </a>
+          <a href="/entrar" className="ml-3 inline-flex min-h-11 items-center px-2 text-sm font-semibold underline underline-offset-4">Criar uma conta</a>
         </section>
       </main>
     );
   const db = getDb(),
-    data = await connectionNetwork(user.id);
+    directory = query.view === "people" || query.view === "circles",
+    data = await connectionNetwork(user.id, query.view === "people" ? "people" : query.view === "circles" ? "circles" : "all");
   const archived = ["archived", "history"].includes(query.view || "");
   const overview = !query.view || query.view === "overview";
   const page = Math.max(0, Math.min(10000, Math.floor(Number(query.page) || 0)));
@@ -146,7 +150,7 @@ export default async function ConnectionsPage({
     targetTitle: posts.title,
   };
   const [received, sent, totals] = await Promise.all([
-    db
+    directory || query.view === "sent" ? [] : db
       .select(fields)
       .from(pokes)
       .innerJoin(users, eq(pokes.senderId, users.id))
@@ -155,7 +159,7 @@ export default async function ConnectionsPage({
       .orderBy(desc(pokes.createdAt), desc(pokes.id))
       .limit(30)
       .offset(page * 30),
-    db
+    directory || (!archived && query.view !== "sent") ? [] : db
       .select(fields)
       .from(pokes)
       .innerJoin(users, eq(pokes.recipientId, users.id))
@@ -202,19 +206,24 @@ export default async function ConnectionsPage({
               Conexões
             </h1>
             <p className="mt-4 max-w-2xl text-lg leading-7 text-[#667064]">
-              Pessoas próximas, missões em comum e o que espera uma resposta.
+              {query.view === "circles"
+                ? "Escolha um grupo para abrir a conversa, acompanhar a missão ou responder a um convite."
+                : query.view === "people" ? "Abra um perfil ou convide alguém para criar um círculo."
+                : "Pessoas próximas, missões em comum e o que espera uma resposta."}
             </p>
           </div>
-          <Link
+          {query.view !== "circles" && !overview && <Link
             href="/circulos/novo"
             className="inline-flex min-h-11 items-center rounded-lg bg-[#f0c64b] px-5 text-sm font-semibold"
           >
             + Criar círculo
-          </Link>
+          </Link>}
         </div>
         <nav aria-label="Seções de Conexões" className="my-7 flex flex-wrap gap-2">
           {[
             ["overview", "Visão geral"],
+            ["circles", "Círculos"],
+            ["people", "Pessoas"],
             ["pending", `Para você · ${count.pending || 0}`],
             ["sent", `Enviadas · ${count.sent || 0}`],
             ["archived", `Arquivadas · ${count.archived || 0}`],

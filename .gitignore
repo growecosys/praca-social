@@ -13,3 +13,5 @@ praca-d1.sql
 .sites-runtime
 .env*
 !.env.example
+/praca-lab.tgz
+/praca-d1*.jsonl

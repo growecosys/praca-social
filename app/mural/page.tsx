@@ -2,7 +2,7 @@ export const metadata = { title: "Mural — Praça" };
 import MuralNotices from "../../components/mural-notices";
 import NatureSpot from "../../components/nature-spot";
 import PageBack from "../../components/page-back";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Feather, PenLine } from "lucide-react";
 import SiteHeader from "../../components/site-header";
 import { getDb } from "../../db";
@@ -33,20 +33,26 @@ function excerpt(value: string) {
 
 export default async function Mural() {
   const db = getDb();
-  const [published, people] = await Promise.all([
-    db.select().from(posts).orderBy(desc(posts.createdAt)).limit(60),
-    db
-      .select({
+  const [latest, ...rest] = await db
+    .select({
+      id: posts.id,
+      title: posts.title,
+      slug: posts.slug,
+      content: posts.content,
+      contentJson: posts.contentJson,
+      createdAt: posts.createdAt,
+      author: posts.author,
+      person: {
         id: users.id,
         username: users.username,
         displayName: users.displayName,
         imageGenerationsUsed: users.imageGenerationsUsed,
-      })
-      .from(users),
-  ]);
-  const personById = new Map(people.map((person) => [person.id, person]));
-  const [latest, ...rest] = published;
-  const latestPerson = latest ? personById.get(latest.ownerId) : null;
+      },
+    })
+    .from(posts)
+    .leftJoin(users, eq(posts.ownerId, users.id))
+    .orderBy(desc(posts.createdAt), desc(posts.id))
+    .limit(60);
 
   return (
     <main className="nature-mural-page min-h-screen bg-[#f5f1e8] text-[#1f241d]">
@@ -79,6 +85,14 @@ export default async function Mural() {
           </p>
         </div>
 
+        <nav aria-label="Participar da Praça" className="flex flex-wrap gap-x-6 border-b border-[#c8c0b1] py-2 text-sm font-semibold text-[#244e35]">
+          <a className="inline-flex min-h-11 items-center gap-2 hover:underline" href="/escrever">
+            <PenLine size={16} /> Escrever no mural
+          </a>
+          <a className="inline-flex min-h-11 items-center hover:underline" href="/conexoes?view=circles">
+            Explorar círculos
+          </a>
+        </nav>
         <MuralNotices />
 
         {!latest ? (
@@ -102,7 +116,7 @@ export default async function Mural() {
                 <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#667064]">
                   mais recente
                 </span>
-                <Author person={latestPerson} fallback={latest.author} date={latest.createdAt} />
+                <Author person={latest.person} fallback={latest.author} date={latest.createdAt} />
               </div>
               <div>
                 {firstPostImage(latest.contentJson) && (
@@ -164,7 +178,7 @@ export default async function Mural() {
                       </p>
                     )}
                   </div>
-                  <Author person={personById.get(post.ownerId)} fallback={post.author} />
+                  <Author person={post.person} fallback={post.author} />
                 </article>
               ))}
             </div>
@@ -182,7 +196,7 @@ function Author({
 }: {
   person?: {
     id: string;
-    username: string;
+    username: string | null;
     displayName: string;
     imageGenerationsUsed: number;
   } | null;
@@ -191,7 +205,7 @@ function Author({
 }) {
   return (
     <div className="flex items-center gap-3 text-sm text-[#667064]">
-      {person ? (
+      {person?.username ? (
         <a href={`/u/${person.username}`} className="shrink-0">
           <img
             src={`/avatar/${person.id}?v=${person.imageGenerationsUsed}`}
@@ -201,7 +215,7 @@ function Author({
         </a>
       ) : null}
       <div>
-        {person ? (
+        {person?.username ? (
           <a href={`/u/${person.username}`} className="font-medium text-[#1f241d] hover:underline">
             {person.displayName}
           </a>

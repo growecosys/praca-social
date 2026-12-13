@@ -1,0 +1,29 @@
+name: Praça isolated lab
+on:
+  push:
+    branches: ['review/praca-consolidacao-01']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: praca-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check migrations, login, privacy, chat and inventory in the local lab
+        run: bash ops/lab/local.sh --check-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: praca-lab
+          path: praca-lab.tgz
+          retention-days: 3
+          if-no-files-found: error

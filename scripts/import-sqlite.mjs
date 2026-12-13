@@ -1,6 +1,7 @@
 // Imports a restored D1/SQLite export into the PostgreSQL schema created by `npm run db:migrate`.
 //
 //   npx wrangler d1 export <database-name> --remote --output=praca-d1.sql
+//   node scripts/import-sqlite.mjs praca-d1.sql --inventory   read-only comparison (exit 2 for incompatible schemas)
 //   node scripts/import-sqlite.mjs praca-d1.sql            validate in a transaction, then roll back
 //   node scripts/import-sqlite.mjs praca-d1.sql --apply    import and commit
 //   --clear-existing   first empty every destination table (in the same transaction, so a dry run
@@ -118,7 +119,34 @@ async function dependencyOrder(target) {
   return ordered;
 }
 
-export async function importSqlite({ sqlite, target, log = () => {} }) {
+// Counts and column names only. Never log exported rows or reset sequences here.
+export async function inventory(sqlite, target) {
+  const names = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()
+    .map(row => row.name).filter(name => !IGNORED.test(name));
+  const tables = await dependencyOrder(target);
+  const report = [];
+  for (const table of [...new Set([...tables, ...names])].sort()) {
+    const source = names.includes(table);
+    const dest = tables.includes(table);
+    const src = source ? sqlite.prepare(`PRAGMA table_info(${quote(table)})`).all().map(c => c.name) : [];
+    const dst = dest ? (await target.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1", [table]
+    )).rows.map(c => c.column_name) : [];
+    const missing = src.filter(c => !dst.includes(c));
+    report.push({
+      table,
+      sqlite: source ? sqlite.prepare(`SELECT count(*) AS n FROM ${quote(table)}`).get().n : null,
+      postgres: dest ? Number((await target.query(`SELECT count(*) AS n FROM ${quote(table)}`)).rows[0].n) : null,
+      sourceOnly: missing.join(", "),
+      targetOnly: dst.filter(c => !src.includes(c)).join(", "),
+      blocked: !source || !dest || missing.length > 0,
+    });
+  }
+  if (!names.length || !tables.length) throw Error("Empty source or destination schema");
+  return report;
+}
+
+export async function importSqlite({ sqlite, target, log = () => {}, resetSequences = true }) {
   const order = await dependencyOrder(target);
   const sqliteTables = new Set(
     sqlite
@@ -184,7 +212,7 @@ export async function importSqlite({ sqlite, target, log = () => {} }) {
     log(`${table}: ${rows.length} -> ${postgres}`);
   }
 
-  const sequences = (
+  const sequences = !resetSequences ? [] : (
     await target.query(
       "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND column_default LIKE 'nextval%'",
     )
@@ -203,6 +231,9 @@ export async function importSqlite({ sqlite, target, log = () => {} }) {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const [file] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
   const apply = process.argv.includes("--apply");
+  const inspect = process.argv.includes("--inventory");
+  if (inspect && (apply || process.argv.includes("--clear-existing")))
+    throw Error("Inventory cannot be combined with write flags.");
   const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!file)
     throw new Error(
@@ -214,32 +245,41 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   await client.connect();
   const sqlite = openExport(file);
   try {
-    await client.query("BEGIN");
-    if (process.argv.includes("--clear-existing")) {
-      const tables = (
-        await client.query(
-          "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
-        )
-      ).rows
-        .map((row) => row.table_name)
-        .filter((name) => !IGNORED.test(name));
-      for (const table of tables) {
-        const { n } = (await client.query(`SELECT count(*)::int AS n FROM ${quote(table)}`))
-          .rows[0];
-        if (n) console.log(`[import] clearing ${table}: ${n} existing rows`);
+    await client.query(inspect ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
+    const summary = await inventory(sqlite, client);
+    console.table(summary);
+    if (inspect) {
+      await client.query("ROLLBACK");
+      if (summary.some(row => row.blocked)) process.exitCode = 2;
+    } else {
+      if (apply && summary.some(row => row.blocked))
+        throw Error("Schema mismatch. Resolve missing tables and unmapped source columns before applying.");
+      if (process.argv.includes("--clear-existing")) {
+        const tables = (
+          await client.query(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+          )
+        ).rows
+          .map((row) => row.table_name)
+          .filter((name) => !IGNORED.test(name));
+        for (const table of tables) {
+          const { n } = (await client.query(`SELECT count(*)::int AS n FROM ${quote(table)}`))
+            .rows[0];
+          if (n) console.log(`[import] clearing ${table}: ${n} existing rows`);
+        }
+        await client.query(`TRUNCATE ${tables.map(quote).join(", ")} RESTART IDENTITY CASCADE`);
       }
-      await client.query(`TRUNCATE ${tables.map(quote).join(", ")} RESTART IDENTITY CASCADE`);
+      const result = await importSqlite({ sqlite, target: client, log: console.log, resetSequences: apply });
+      console.table(result.report);
+      console.log("Tables in the export that have no destination:", result.ignoredSqliteTables);
+      const bad = result.report.filter((row) => !row.ok);
+      if (bad.length)
+        throw new Error(`Row-count mismatch in: ${bad.map((row) => row.table).join(", ")}`);
+      await client.query(apply ? "COMMIT" : "ROLLBACK");
+      console.log(
+        apply ? "[import] committed." : "[import] validated and rolled back; pass --apply to commit.",
+      );
     }
-    const result = await importSqlite({ sqlite, target: client, log: console.log });
-    console.table(result.report);
-    console.log("Tables in the export that have no destination:", result.ignoredSqliteTables);
-    const bad = result.report.filter((row) => !row.ok);
-    if (bad.length)
-      throw new Error(`Row-count mismatch in: ${bad.map((row) => row.table).join(", ")}`);
-    await client.query(apply ? "COMMIT" : "ROLLBACK");
-    console.log(
-      apply ? "[import] committed." : "[import] validated and rolled back; pass --apply to commit.",
-    );
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;

@@ -1,6 +1,9 @@
 "use client";
+import { useEnglish } from "../lib/use-english";
+import { MessageTranslation } from "./message-translation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle, Send, LoaderCircle, RefreshCw, ArrowDown } from "lucide-react";
+import { chatScheduler } from "../lib/chat-scheduler";
 import { LinkifiedText } from "../lib/content";
 import { clearAutosave, useAutosave } from "../lib/use-autosave";
 type Message = {
@@ -36,6 +39,8 @@ export default function CircleChat({
   initiallyReadOnly?: boolean;
   initiallyEnabled?: boolean;
 }) {
+  const english = useEnglish();
+  const t = (pt: string, en: string) => english ? en : pt;
   const linkedMessage = useRef<string | null>(null);
   const [enabled, setEnabled] = useState(initiallyEnabled);
   const [messages, setMessages] = useState<Message[]>([]),
@@ -103,18 +108,10 @@ export default function CircleChat({
   }
   useEffect(() => {
     alive.current = true;
-    let stopped = false,
-      running = false,
-      timer: number | undefined,
-      controller: AbortController | undefined;
-    async function poll() {
-      if (stopped || revoked.current) return;
-      if (running) return;
-      if (document.visibilityState === "hidden") {
-        timer = window.setTimeout(poll, 6000);
-        return;
-      }
-      running = true;
+    let stopped = false;
+    let controller: AbortController | undefined;
+    const scheduler = chatScheduler(async () => {
+      if (stopped || revoked.current) return 0;
       controller = new AbortController();
       let delay = 6000;
       try {
@@ -126,11 +123,11 @@ export default function CircleChat({
         if ([401, 403, 404].includes(r.status)) {
           stopped = true;
           revoke();
-          return;
+          return 0;
         }
         if (!r.ok) throw Error();
         const data = await r.json();
-        if (stopped || revoked.current) return;
+        if (stopped || revoked.current) return 0;
         follow.current = atBottom() || after === 0;
         const incoming: Message[] = data.messages || [];
         if (incoming.length) {
@@ -151,24 +148,20 @@ export default function CircleChat({
           setLoading(false);
           delay = 12000;
         }
-      } finally {
-        running = false;
-        if (!stopped) timer = window.setTimeout(poll, delay);
       }
-    }
-    wake.current = () => {
-      if (timer) window.clearTimeout(timer);
-      void poll();
-    };
+      return stopped || revoked.current ? 0 : delay;
+    });
+    wake.current = scheduler.wake;
     const onVisibility = () => {
-      if (document.visibilityState === "visible") wake.current();
+      const active = visible.current && document.visibilityState === "visible";
+      scheduler.setActive(active);
+      if (active) void acknowledge();
     };
     document.addEventListener("visibilitychange", onVisibility);
-    void poll();
     const observer = new IntersectionObserver(
       (entries) => {
         visible.current = Boolean(entries[0]?.isIntersecting);
-        if (visible.current) void acknowledge();
+        onVisibility();
       },
       { threshold: 0.15 },
     );
@@ -177,7 +170,7 @@ export default function CircleChat({
       stopped = true;
       alive.current = false;
       controller?.abort();
-      if (timer) clearTimeout(timer);
+      scheduler.dispose();
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -275,7 +268,9 @@ export default function CircleChat({
       id="conversa"
       ref={panel}
       data-no-translate
-      className="overflow-hidden rounded-sm border border-[#bdb5a7] bg-[#fbf8f1]"
+      translate="no"
+      lang={english ? "en" : "pt-BR"}
+      className="praca-panel overflow-hidden scroll-mt-4"
       aria-labelledby={`circle-chat-title-${circleId}`}
     >
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#d8d0c1] p-4 sm:p-5">
@@ -285,10 +280,10 @@ export default function CircleChat({
             className="flex items-center gap-2 font-serif text-3xl"
           >
             <MessageCircle size={23} />
-            Conversa do círculo
+            {t("Conversa do círculo", "Circle chat")}
           </h2>
           <p className="mt-2 text-sm text-[#555e53]">
-            Mensagens visíveis somente aos membros ativos. Atualização automática.
+            {t("Mensagens visíveis somente aos membros ativos. A conversa se atualiza enquanto estiver na tela.", "Only active members can see messages. Updates resume when the chat is visible.")}
           </p>
         </div>
         <button
@@ -298,7 +293,7 @@ export default function CircleChat({
           className="inline-flex min-h-11 items-center gap-2 px-3 text-sm underline"
         >
           <RefreshCw size={16} />
-          Atualizar
+          {t("Atualizar", "Refresh")}
         </button>
       </header>
       {!lostAccess && (
@@ -318,23 +313,27 @@ export default function CircleChat({
               type="button"
               onClick={older}
               disabled={olderBusy}
-              className="mx-auto block min-h-11 border border-[#bdb5a7] px-4 text-sm"
+              data-tone="outline" className="praca-action mx-auto w-fit flex"
             >
-              {olderBusy ? "Carregando…" : "Ver mensagens anteriores"}
+              {olderBusy ? t("Carregando…", "Loading…") : t("Ver mensagens anteriores", "Show earlier messages")}
             </button>
           )}
           {loading ? (
             <p role="status" className="flex items-center gap-2 text-sm">
               <LoaderCircle size={17} className="animate-spin" />
-              Carregando a conversa…
+              {t("Carregando a conversa…", "Loading conversation…")}
             </p>
-          ) : !messages.length ? (
+          ) : error && !messages.length ? null : !messages.length ? (
             <p className="py-8 text-sm leading-6 text-[#555e53]">
-              A conversa ainda não começou. Use este espaço para combinar próximos passos e trocar
-              ideias com o círculo.
+              {readOnly ? t("Ainda não há mensagens neste histórico.", "No messages in this history yet.") : (
+                <button type="button" className="min-h-11 font-semibold underline underline-offset-4"
+                  onClick={() => input.current?.focus()}>
+                  {t("Escrever a primeira mensagem", "Write the first message")}
+                </button>
+              )}
             </p>
           ) : (
-            <ol className="space-y-4" aria-label="Mensagens do círculo">
+            <ol className="space-y-4" aria-label={t("Mensagens do círculo", "Circle messages")}>
               {messages.map((m) => (
                 <li
                   key={m.id}
@@ -342,7 +341,7 @@ export default function CircleChat({
                   className={`flex gap-3 ${m.mine ? "justify-end" : ""}`}
                 >
                   <div
-                    className={`max-w-[92%] min-w-0 border px-4 py-3 sm:max-w-[85%] ${m.mine ? "border-[#c3d1c5] bg-[#e7eee5]" : "border-[#d8d0c1] bg-[#f5f1e8]"}`}
+                    className={`max-w-[92%] min-w-0 rounded-xl border px-4 py-3 sm:max-w-[85%] ${m.mine ? "border-[#c3d1c5] bg-[#e7eee5]" : "border-[#d8d0c1] bg-[#f5f1e8]"}`}
                   >
                     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#555e53]">
                       {m.author.username ? (
@@ -351,7 +350,7 @@ export default function CircleChat({
                           className="font-semibold text-[#244e35] underline underline-offset-4"
                         >
                           {m.author.name}
-                          {m.mine ? " · você" : ""}
+                          {m.mine ? t(" · você", " · you") : ""}
                         </a>
                       ) : (
                         <strong>{m.author.name}</strong>
@@ -363,6 +362,7 @@ export default function CircleChat({
                     <p className="whitespace-pre-wrap break-words text-base leading-7 [overflow-wrap:anywhere]">
                       <LinkifiedText text={m.body} />
                     </p>
+                    <MessageTranslation key={english ? "en" : "pt"} text={m.body} english={english} />
                   </div>
                 </li>
               ))}
@@ -381,37 +381,39 @@ export default function CircleChat({
           className="flex min-h-11 w-full items-center justify-center gap-2 border-t bg-[#f0c64b] px-4 text-sm font-semibold"
         >
           <ArrowDown size={16} />
-          {newCount} nova{newCount === 1 ? " mensagem" : "s mensagens"}
+          {newCount} {newCount === 1 ? t("nova mensagem", "new message") : t("novas mensagens", "new messages")}
         </button>
       )}
       <p className="sr-only" role="status">
-        {newCount ? `${newCount} novas mensagens na conversa.` : ""}
+        {newCount ? `${newCount} ${t("novas mensagens na conversa.", "new messages in this chat.")}` : ""}
       </p>
       {error && (
         <p role="alert" className="border-t border-[#d8d0c1] p-4 text-sm text-[#8a3329]">
-          {error}{" "}
+          {english ? (lostAccess ? "Your access changed. Only active members can participate."
+            : error.includes("anteriores") ? "Could not load earlier messages."
+            : "Could not refresh the conversation. Your draft was kept.") : error}{" "}
           {!lostAccess && (
             <button
               type="button"
               onClick={() => wake.current()}
               className="ml-2 min-h-11 underline"
             >
-              Tentar novamente
+              {t("Tentar novamente", "Try again")}
             </button>
           )}
         </p>
       )}
       {lostAccess ? (
         <p className="border-t p-4 text-sm">
-          <a href="/conexoes" className="underline">
-            Voltar às Conexões
+          <a href="/conexoes?view=circles" className="underline">
+            {t("Voltar aos círculos", "Back to circles")}
           </a>
         </p>
       ) : readOnly ? (
         <p className="border-t p-4 text-sm text-[#555e53]">
           {enabled
-            ? "Este círculo está arquivado. O histórico continua disponível para leitura."
-            : "A conversa está fechada. O responsável pode abri-la nesta aba; o histórico permanece disponível."}
+            ? t("Este círculo está arquivado. O histórico continua disponível para leitura.", "This circle is archived. You can still read its history.")
+            : t("A conversa está fechada. O responsável pode abri-la nesta aba; o histórico permanece disponível.", "Chat is closed. The owner can open it here. You can still read its history.")}
         </p>
       ) : (
         <form
@@ -422,7 +424,7 @@ export default function CircleChat({
           className="border-t border-[#d8d0c1] p-4 sm:p-5"
         >
           <label htmlFor={`chat-draft-${circleId}`} className="block text-sm font-semibold">
-            Sua mensagem
+            {t("Sua mensagem", "Your message")}
           </label>
           <textarea
             ref={input}
@@ -446,26 +448,26 @@ export default function CircleChat({
             rows={3}
             maxLength={2000}
             disabled={sending}
-            placeholder="Converse com as pessoas deste círculo…"
-            className="mt-2 w-full resize-y border border-[#a5ad9e] bg-[#fbf8f1] p-3 text-base leading-6"
+            placeholder={t("Converse com as pessoas deste círculo…", "Talk to your circle…")}
+            className="praca-field mt-2 resize-y leading-6"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-[#555e53]">
-              {draft.length}/2.000 · Rascunho neste navegador
-              <span className="hidden sm:inline"> · Enter envia; Shift+Enter quebra a linha</span>
+              {draft.length}/2.000 · {t("Rascunho neste navegador", "Draft on this device")}
+              <span className="hidden sm:inline"> · {t("Enter envia; Shift+Enter quebra a linha", "Enter to send, Shift+Enter for a new line")}</span>
             </p>
             <button
               type="submit"
               disabled={sending || loading || !draft.trim()}
-              className="flex min-h-11 items-center gap-2 bg-[#244e35] px-5 font-semibold text-white disabled:opacity-50"
+              className="praca-action w-full sm:w-auto"
             >
               {sending ? <LoaderCircle size={17} className="animate-spin" /> : <Send size={17} />}
-              {sending ? "Enviando…" : "Enviar mensagem"}
+              {sending ? t("Enviando…", "Sending…") : t("Enviar mensagem", "Send message")}
             </button>
           </div>
           {sendError && (
             <p role="alert" className="mt-3 text-sm text-[#8a3329]">
-              {sendError}
+              {english ? "Unable to send. Your draft was kept." : sendError}
             </p>
           )}
         </form>

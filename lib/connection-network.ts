@@ -3,27 +3,27 @@ import { and, eq, inArray, or, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { activityEvents, circleMembers, circles, connections, pokes } from "../db/schema";
 import { connectedPeople } from "./connections";
-export async function connectionNetwork(userId: string) {
+export async function connectionNetwork(userId: string, scope: "all" | "circles" | "people" = "all") {
   const db = getDb(),
-    people = await connectedPeople(userId);
+    people = scope === "circles" ? [] : await connectedPeople(userId);
   const ids = [userId, ...people.map((p) => p.id)];
   const [pairs, interactions, mine, responses] = await Promise.all([
-    db
+    scope !== "all" ? [] : db
       .select()
       .from(connections)
       .where(and(inArray(connections.userA, ids), inArray(connections.userB, ids))),
-    db
+    scope !== "all" ? [] : db
       .select()
       .from(pokes)
       .where(and(inArray(pokes.senderId, ids), inArray(pokes.recipientId, ids))),
-    db.select().from(circleMembers).where(eq(circleMembers.userId, userId)),
-    db
+    scope === "people" ? [] : db.select().from(circleMembers).where(eq(circleMembers.userId, userId)),
+    scope !== "all" ? [] : db
       .select({ entityId: activityEvents.entityId, metadataJson: activityEvents.metadataJson })
       .from(activityEvents)
       .where(and(inArray(activityEvents.userId, ids), eq(activityEvents.action, "poke_archived"))),
   ]);
   const memberships = mine.filter((m) => ["active", "invited", "requested"].includes(m.status));
-  const allCircles = await db
+  const allCircles = scope === "people" ? [] : await db
     .select()
     .from(circles)
     .where(
@@ -56,8 +56,8 @@ export async function connectionNetwork(userId: string) {
         )
     : [];
   const ownCircles = allCircles.filter((c) => memberships.some((m) => m.circleId === c.id));
-  const edges = connectionEdges(pairs, interactions, responses);
-  const deletedCircles = await db
+  const edges = scope === "all" ? connectionEdges(pairs, interactions, responses) : [];
+  const deletedCircles = scope === "people" ? [] : await db
     .select()
     .from(circles)
     .where(and(eq(circles.ownerId, userId), sql`${circles.deletedAt} IS NOT NULL`));

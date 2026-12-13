@@ -1,0 +1,91 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: no-network
+  namespace: praca-lab
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ensaio
+  namespace: praca-lab
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 14400
+  securityContext:
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: postgres
+      image: postgres:16-bookworm
+      args: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "shared_buffers=64MB", "-c", "max_connections=20"]
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      env:
+        - {name: POSTGRES_DB, value: praca_lab}
+        - {name: POSTGRES_USER, value: lab}
+        - {name: PGDATA, value: /var/lib/postgresql/data/lab}
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: acesso, key: pg}
+      volumeMounts:
+        - {name: db, mountPath: /var/lib/postgresql/data}
+      readinessProbe:
+        exec:
+          command: ["pg_isready", "-h", "127.0.0.1", "-U", "lab", "-d", "praca_lab"]
+        periodSeconds: 3
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 384Mi}
+    - name: web
+      image: node:24-bookworm-slim
+      workingDir: /work
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          until test -f /work/.unpacked; do sleep 2; done
+          export DATABASE_URL="postgresql://lab:$PG_LAB@127.0.0.1:5432/praca_lab"
+          unset PG_LAB
+          node scripts/migrate.mjs
+          node ops/lab/seed.mjs
+          unset LIA_LAB RUI_LAB
+          exec node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+      env:
+        - {name: NEXT_TELEMETRY_DISABLED, value: "1"}
+        - {name: NODE_ENV, value: production}
+        - {name: NODE_OPTIONS, value: "--max-old-space-size=512"}
+        - name: PG_LAB
+          valueFrom:
+            secretKeyRef: {name: acesso, key: pg}
+        - name: LIA_LAB
+          valueFrom:
+            secretKeyRef: {name: acesso, key: lia}
+        - name: RUI_LAB
+          valueFrom:
+            secretKeyRef: {name: acesso, key: rui}
+      volumeMounts:
+        - {name: app, mountPath: /work}
+      resources:
+        requests: {cpu: 200m, memory: 256Mi}
+        limits: {cpu: "1", memory: 768Mi}
+  volumes:
+    - name: app
+      emptyDir: {sizeLimit: 2Gi}
+    - name: db
+      emptyDir: {sizeLimit: 512Mi}

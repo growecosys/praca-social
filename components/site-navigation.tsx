@@ -23,7 +23,7 @@ export default function SiteNavigation({
   const pathname = usePathname();
   const walkingHeader = pathname === "/escrever" || pathname === "/jogar";
   const link = (section: Section) =>
-    `relative inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-2 text-sm font-semibold ${active === section ? "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-current" : "opacity-80 motion-safe:transition-opacity hover:opacity-100"}`;
+    `relative inline-flex min-h-11 shrink-0 items-center gap-2 justify-center px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-3px] font-semibold ${active === section ? "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-current" : "opacity-80 motion-safe:transition-opacity hover:opacity-100"}`;
   return (
     <header
       className={`relative z-30 border-b ${walkingHeader ? "nature-walking-header" : ""} ${dark ? "border-white/20 bg-[#14261b] text-white" : "border-border bg-background text-primary"}`}
@@ -50,14 +50,14 @@ export default function SiteNavigation({
             {signedIn && <NotificationBell dark={dark} />}
             <LanguageToggle dark={dark} />
             <a
-              href={complete ? "/perfil" : "/entrar"}
+              href={complete ? "/perfil" : signedIn ? "/perfil/concluir" : "/entrar?modo=login"}
               className={link("perfil")}
               aria-current={active === "perfil" ? "page" : undefined}
             >
               {avatarUrl && (
                 <img src={avatarUrl} alt="" className="size-7 rounded-full object-cover" />
               )}
-              {complete ? "Perfil" : "Entrar"}
+              {complete ? "Perfil" : signedIn ? "Concluir perfil" : "Entrar"}
             </a>
             {signedIn && (
               <form action="/api/auth/logout" method="post">
@@ -67,7 +67,7 @@ export default function SiteNavigation({
                   title="Sair da sua conta"
                 >
                   <LogOut size={16} aria-hidden="true" />
-                  <span className="max-sm:sr-only">Retirar-se</span>
+                  <span className="max-sm:sr-only">Sair</span>
                 </button>
               </form>
             )}
@@ -76,11 +76,11 @@ export default function SiteNavigation({
         <div className="-mx-4 border-t border-current/15 sm:mx-0">
           <nav
             aria-label="Navegação principal"
-            className="scrollbar-none flex flex-nowrap items-center gap-x-1 overflow-x-auto px-2 sm:-ml-2 sm:gap-x-4 sm:overflow-visible sm:px-0"
+            className="grid grid-cols-3 items-stretch px-1 sm:-ml-2 sm:flex sm:flex-wrap sm:gap-x-4 sm:px-0"
           >
             <a
               href="/espaco-comum"
-              className={`${link("comum")} sm:hidden`}
+              className={`${link("comum")} order-last sm:hidden`}
               aria-current={active === "comum" ? "page" : undefined}
             >
               Espaço Comum
@@ -89,8 +89,8 @@ export default function SiteNavigation({
               [
                 ["mural", "/mural", "Mural"],
                 ["escrever", "/escrever", "Escrever"],
-                ["placar", "/placar", "Placar de atividades"],
                 ["conexoes", "/conexoes", "Conexões"],
+                ["placar", "/placar", "Placar"],
                 ["jogar", "/jogar", "Jogar"],
               ] as [Section, string, string][]
             ).map(([key, href, label]) => (

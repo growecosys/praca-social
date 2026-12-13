@@ -64,10 +64,13 @@ export default async function Page({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const user = await getPracaUser();
-  if (!user) redirect("/entrar");
   const id = Number((await params).id),
     db = getDb();
   if (!Number.isSafeInteger(id) || id < 1) notFound();
+  if (!user) {
+    const target = (await searchParams).tab === "chat" ? "conversa" : "grupo";
+    redirect(`/entrar?modo=login&voltar=${target}-${id}`);
+  }
   const circle = (await db.select().from(circles).where(eq(circles.id, id)))[0];
   if (!circle) notFound();
   const owner = circle.ownerId === user.id;
@@ -89,10 +92,10 @@ export default async function Page({
     ["mission", "Missão"],
     ...(active
       ? [
+          ["chat", "Conversa"],
           ["contributions", "Contribuições"],
           ["agreements", "Acordos"],
           ["resources", "Recursos"],
-          ["chat", "Conversa"],
           ["people", "Pessoas"],
           ...(owner ? [["settings", "Gestão"]] : []),
         ]
